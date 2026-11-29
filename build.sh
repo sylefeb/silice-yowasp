@@ -14,19 +14,17 @@ cd ..
 
 PYTHON=$(which ${PYTHON:-python3})
 
-WASI_SDK=wasi-sdk-22.0
-WASI_SDK_URL=https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-22/wasi-sdk-22.0-linux.tar.gz
+WASI_VER=33
+WASI_SDK=wasi-sdk-${WASI_VER}.0-x86_64-linux
+WASI_SDK_URL=https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_VER}/${WASI_SDK}.tar.gz
 if ! [ -d ${WASI_SDK} ]; then curl -L ${WASI_SDK_URL} | tar xzf -; fi
 WASI_SDK_PATH=$(pwd)/${WASI_SDK}
 
-WASI_TARGET="wasm32-wasi"
+WASI_TARGET="wasm32-wasip1"
 WASI_SYSROOT="--sysroot ${WASI_SDK_PATH}/share/wasi-sysroot"
-WASI_CFLAGS="-flto"
-WASI_LDFLAGS="-flto -Wl,--strip-all"
+WASI_CFLAGS="-fwasm-exceptions -mllvm -wasm-use-legacy-eh=false"
+WASI_LDFLAGS="-fwasm-exceptions -lunwind -Wl,--strip-all"
 
-# ANTLR wants threads (for no good reason, could be fixed)
-# WASI_TARGET="${WASI_TARGET}-threads"
-# WASI_CFLAGS="${WASI_CFLAGS} -pthread"
 # Lua needs signal
 WASI_CFLAGS="${WASI_CFLAGS} -D_WASI_EMULATED_SIGNAL"
 WASI_LDFLAGS="${WASI_LDFLAGS} -lwasi-emulated-signal"
@@ -61,6 +59,7 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 END
 
 cmake -B silice-build -S silice-src \
+  -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_TOOLCHAIN_FILE=../Toolchain-WASI.cmake \
   -DCMAKE_INSTALL_PREFIX=$(pwd)/silice-prefix
 
