@@ -9,6 +9,7 @@ import ssl
 import subprocess
 import shutil
 import mimetypes
+import json
 
 try:
     from importlib import resources as importlib_resources
@@ -26,9 +27,6 @@ def run_silice(argv):
 
 def run_make(argv):
     silice_make.make(argv)
-
-import os
-import requests
 
 def download_file(url, filename):
     if os.path.exists(filename):
@@ -114,9 +112,7 @@ def serve(html_content):
     print("Your browser will issue a warning regarding certificates.")
     httpd.serve_forever()
 
-import json
-
-def serve_openFPGALoader(args, bitstream_url=None, bitstream_path='/bitstream.bit'):
+def serve_openFPGALoader(args, bitstream_path='/bitstream.bit'):
     # download openFPGALoader
     get_openFPGALoader()
     # args to a list of strings
@@ -124,13 +120,12 @@ def serve_openFPGALoader(args, bitstream_url=None, bitstream_path='/bitstream.bi
         import shlex
         args = shlex.split(args)
     args = [str(a) for a in args]
-    # substitute / append the bitstream path
-    if '{bitstream}' in args:
-        args = [bitstream_path if a == '{bitstream}' else a for a in args]
-    elif bitstream_url is not None:
-        args = args + [bitstream_path]
+    for i,a in enumerate(args):
+        if os.path.isfile(a):
+           bitstream_url = args[i]    # get the actual file name
+           args[i] = bitstream_path # replace by local
     js_args = json.dumps(args)
-    js_url = json.dumps(bitstream_url)
+    js_url  = json.dumps(bitstream_url)
     js_path = json.dumps(bitstream_path)
     html_page = """
     <!DOCTYPE html>
