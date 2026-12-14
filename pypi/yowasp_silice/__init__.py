@@ -114,9 +114,25 @@ def serve(html_content):
     print("Your browser will issue a warning regarding certificates.")
     httpd.serve_forever()
 
-def serve_openFPGALoader(board,bitstream):
+import json
+
+def serve_openFPGALoader(args, bitstream_url=None, bitstream_path='/bitstream.bit'):
+    # download openFPGALoader
     get_openFPGALoader()
-    html_page ="""
+    # args to a list of strings
+    if isinstance(args, str):
+        import shlex
+        args = shlex.split(args)
+    args = [str(a) for a in args]
+    # substitute / append the bitstream path
+    if '{bitstream}' in args:
+        args = [bitstream_path if a == '{bitstream}' else a for a in args]
+    elif bitstream_url is not None:
+        args = args + [bitstream_path]
+    js_args = json.dumps(args)
+    js_url = json.dumps(bitstream_url)
+    js_path = json.dumps(bitstream_path)
+    html_page = """
     <!DOCTYPE html>
     <html lang="en">
     <head>
@@ -156,34 +172,32 @@ def serve_openFPGALoader(board,bitstream):
     </script>
 
     <script>
+    const OFL_ARGS = __ARGS__;
+    const BITSTREAM_URL = __URL__;
+    const BITSTREAM_PATH = __PATH__;
+
     var ansiText = "\\n\\033[1;97mIn progress ... please wait, the console is not refreshed during uploads...\\033[0m\\n\\n";
+    function emit(text) {
+      ansiText += text + "\\r\\n";
+      var niceText = window.ansiUp.ansi_to_html(ansiText);
+      document.getElementById("txtfield").innerHTML = niceText;
+      console.log(':: ' + text);
+    }
     var Module = {
       preRun: [function() {  }],
-      'print': function(text)    {
-        ansiText += text + "\\r\\n";
-        niceText = window.ansiUp.ansi_to_html(ansiText);
-        console.log(niceText);
-        document.getElementById("txtfield").innerHTML = niceText;
-        console.log(':: ' + text)
-      },
-      'printErr': function(text) {
-        ansiText += text + "\\r\\n";
-        niceText = window.ansiUp.ansi_to_html(ansiText);
-        console.log(niceText);
-        document.getElementById("txtfield").innerHTML = niceText;
-        console.log(':: ' + text)
-      }
+      'print': emit,
+      'printErr': emit
     }
     Module['onRuntimeInitialized'] = function() {
-      // download file
+      if (!BITSTREAM_URL) return;   // nothing to download
       var xhr = new XMLHttpRequest();
-      xhr.open("GET", '""" + bitstream + """');
+      xhr.open("GET", BITSTREAM_URL);
       xhr.responseType = "arraybuffer";
       xhr.overrideMimeType("application/octet-stream");
       xhr.onload = function () {
         if (this.status === 200) {
-          FS.writeFile('/bitstream.bit', new Uint8Array(xhr.response), { encoding: "binary" });
-          console.log("bitstream loaded")
+          FS.writeFile(BITSTREAM_PATH, new Uint8Array(xhr.response), { encoding: "binary" });
+          console.log("bitstream loaded");
         }
       };
       xhr.send();
@@ -198,7 +212,7 @@ def serve_openFPGALoader(board,bitstream):
           try {
             const device = await navigator.usb.requestDevice({ filters: [] });
             console.log(`Selected device: ${device.productName}`);
-            Module.callMain(['-b','"""+board+"""','/bitstream.bit'])
+            Module.callMain(OFL_ARGS);
           } catch (err) {
             console.error(`Error: ${err}`);
           }
@@ -207,6 +221,10 @@ def serve_openFPGALoader(board,bitstream):
     </body>
     </html>
     """
+    html_page = (html_page
+                 .replace('__ARGS__', js_args)
+                 .replace('__URL__', js_url)
+                 .replace('__PATH__', js_path))
     serve(html_page)
 
 def _run_silice_argv():
